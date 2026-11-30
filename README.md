@@ -12,12 +12,16 @@
   <a href="https://www.npmjs.com/package/@sprintsynergy/qa-core-prcheck"><img src="https://img.shields.io/npm/dm/%40sprintsynergy%2Fqa-core-prcheck.svg" alt="npm downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22.6-339933?logo=node.js&logoColor=white" alt="Node 22.6 or newer" />
+  <a href="https://x.com/sprintsynergyhq"><img src="https://img.shields.io/badge/X-@sprintsynergyhq-000000" alt="Follow on X" /></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> · <a href="#features">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#diff-command">Commands</a> · <a href="#github-action">GitHub Action</a> · <a href="#configuration">Configuration</a> · <a href="https://www.npmjs.com/package/@sprintsynergy/qa-core-prcheck">npm</a>
 </p>
 
+<p align="center">
+  Daily notes on Playwright testing and AI-written test suites: <a href="https://x.com/sprintsynergyhq">@sprintsynergyhq</a>
+</p>
 ---
 
 A CI agent for GitHub Actions that reads a pull request diff, picks the Playwright tests the change can affect, runs only those, suggests missing tests and posts one pass or fail summary before merge.
