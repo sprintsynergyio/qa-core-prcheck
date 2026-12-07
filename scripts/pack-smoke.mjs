@@ -48,7 +48,7 @@ try {
   const tarList = listTarball(tarball);
   const forbidden = tarList.filter((name) => name.startsWith('package/tests/') || name.startsWith('package/src/') || name.startsWith('package/evals/') || name.includes('.env') || name.endsWith('action.yml'));
   if (forbidden.length > 0) throw new Error(`tarball has files it should not ship: ${forbidden.join(', ')}`);
-  for (const required of ['package/dist/cli.js', 'package/README.md', 'package/CHANGELOG.md', 'package/LICENSE', 'package/docs/release-acceptance.md']) {
+  for (const required of ['package/dist/cli.js', 'package/README.md', 'package/CHANGELOG.md', 'package/LICENSE', 'package/docs/release-acceptance.md', 'package/docs/reference.md']) {
     if (!tarList.includes(required)) throw new Error(`tarball is missing ${required}`);
   }
 
