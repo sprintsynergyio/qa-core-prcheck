@@ -40,7 +40,8 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "docs/release-acceptance.md"
+    "docs/release-acceptance.md",
+    "docs/reference.md"
   ],
   "publishConfig": {
     "access": "public"
