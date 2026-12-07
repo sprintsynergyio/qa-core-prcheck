@@ -1,0 +1,28 @@
+// Jenkins Pipeline for this repository. Another repository can load this repo as a shared library
+// and call qaCorePrcheck() instead. See README, Jenkins.
+// PRCHECK_PUBLISH is none: the summary goes to the console log, the build description (set by the
+// shared step; this file prints the status file), and the archived summary. No GitHub or GitLab token.
+
+pipeline {
+  agent any
+  environment {
+    PRCHECK_CLI = "${env.WORKSPACE}/dist/cli.js"
+    PRCHECK_PUBLISH = 'none'
+    TARGET_BRANCH = "${env.CHANGE_TARGET ?: 'main'}"
+  }
+  stages {
+    stage('qa-core-prcheck') {
+      steps {
+        sh 'npm ci'
+        sh 'npm run build'
+        sh 'bash ci/prcheck.sh'
+        sh 'cat prcheck-status.txt'
+      }
+    }
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: 'prcheck-summary.md,prcheck-selection.json,prcheck-results.json,prcheck-status.txt', allowEmptyArchive: true
+    }
+  }
+}
