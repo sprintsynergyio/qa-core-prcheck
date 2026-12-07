@@ -12,6 +12,10 @@ import {
   confirmCommentAuthor, createGitHubClient, findStickyCommentOnPullRequest, GitHubError, parseCommentAuthor, readPullRequestEvent,
   upsertStickyComment,
 } from './github/index.js';
+import {
+  createGitLabClient, findStickyNoteOnMergeRequest, GitLabError, parseGitLabUsername, readMergeRequestContext,
+  resolveNoteAuthor, upsertStickyNote,
+} from './gitlab/index.js';
 import { formatSelectionJson, formatSelectionText, ImpactError, selectTests, type Selection } from './impact/index.js';
 import { InventoryError } from './inventory/index.js';
 import { llmMessages } from './llm/index.js';
@@ -28,6 +32,7 @@ Commands:
   check           Pick, run and summarize: writes the Markdown summary for the PR
   rank            Apply optional LLM ranking to a summary that check already wrote
   comment         Post or update the sticky PR comment from a summary file
+  gitlab-note     Post or update the sticky GitLab merge request note
 
 Options:
   -v, --version   Print the version
@@ -143,9 +148,28 @@ A token that cannot write comments (status 403) is skipped with a warning.
 Exit codes: 0 posted, updated or skipped, 2 usage, GitHub or file error.
 `;
 
+const GITLAB_NOTE_USAGE = `qa-core-prcheck gitlab-note --summary-file <path> [--dry-run]
+
+Posts the summary as one sticky note on the GitLab merge request, or updates the one posted before.
+
+Options:
+  --summary-file <path>  The summary written by check
+  --dry-run              Show what would happen without posting or editing a note
+  -h, --help             Print this help
+
+Reads PRCHECK_GITLAB_TOKEN, CI_API_V4_URL, CI_PIPELINE_SOURCE, CI_MERGE_REQUEST_IID,
+CI_MERGE_REQUEST_PROJECT_ID, CI_MERGE_REQUEST_SOURCE_PROJECT_ID and CI_MERGE_REQUEST_PROJECT_URL.
+Reads PRCHECK_GITLAB_AUTHOR: the username whose note is updated. Empty uses GET /user.
+Fork merge requests are skipped: they get the job log only.
+A token that cannot create notes (status 403) is skipped with a warning.
+CI_JOB_TOKEN is not accepted: a job token can read notes and cannot create them.
+Exit codes: 0 posted, updated or skipped, 2 usage, GitLab or file error.
+`;
+
 const DEFAULT_SUMMARY_FILE = 'prcheck-summary.md';
 // Used when GITHUB_API_URL is not set, as outside GitHub Actions.
 const DEFAULT_API_URL = 'https://api.github.com';
+const DEFAULT_GITLAB_API_URL = 'https://gitlab.com/api/v4';
 
 function usageError(arg: string): void {
   process.stderr.write(`Unknown argument: ${arg}\nRun qa-core-prcheck --help for usage.\n`);
@@ -523,6 +547,68 @@ async function runCommentCommand(args: string[]): Promise<void> {
   }
 }
 
+async function runGitLabNoteCommand(args: string[]): Promise<void> {
+  if (handleHelp('gitlab-note', GITLAB_NOTE_USAGE, args)) return;
+
+  const parsed = parseArgs(args, COMMENT_OPTIONS, true, false);
+  if (typeof parsed === 'string') return commandError('gitlab-note', parsed);
+  const summaryFile = parsed.values.get('--summary-file');
+  if (summaryFile === undefined) return commandError('gitlab-note', 'Missing required option: --summary-file <path>');
+
+  const env = process.env;
+  const token = env.PRCHECK_GITLAB_TOKEN ?? '';
+  const fail = (message: string): void => commandError('gitlab-note', token === '' ? message : message.split(token).join('***'));
+
+  let body: string;
+  try {
+    body = await readFile(path.resolve(summaryFile), 'utf8');
+  } catch (error) {
+    return fail(`Cannot read ${shown(summaryFile)}: ${errorCode(error)}`);
+  }
+  if (token === '') {
+    return fail('PRCHECK_GITLAB_TOKEN is not set. A CI job token can read merge request notes and cannot create them.');
+  }
+  const requestedRaw = env.PRCHECK_GITLAB_AUTHOR;
+  const requested = requestedRaw === undefined || requestedRaw === '' ? null : parseGitLabUsername(requestedRaw);
+  if (requestedRaw !== undefined && requestedRaw !== '' && requested === null) {
+    return fail(`PRCHECK_GITLAB_AUTHOR is not a GitLab username (letters, digits, and single ".", "_" or "-" separators): ${JSON.stringify(requestedRaw)}`);
+  }
+
+  const context = readMergeRequestContext(env);
+  if (context.action === 'error') return fail(context.message);
+  if (context.action === 'skip') {
+    process.stdout.write(`Skipped: ${context.reason}\n`);
+    return;
+  }
+
+  const webUrl = context.webUrl !== null && !context.webUrl.includes(token) ? context.webUrl : null;
+  try {
+    const client = createGitLabClient({ token, apiUrl: env.CI_API_V4_URL || DEFAULT_GITLAB_API_URL, fetch });
+    const author = await resolveNoteAuthor(client, requested);
+    const target = { client, projectId: context.projectId, iid: context.iid };
+    if (parsed.dryRun) {
+      const match = await findStickyNoteOnMergeRequest(target, author.username);
+      process.stdout.write(match === null ? 'Would create a note\n' : `Would update note ${match.note.id}\n`);
+      return;
+    }
+    const result = await upsertStickyNote({ ...target, body, username: author.username });
+    const n = result.duplicates;
+    const duplicates = n === 0 ? '' : n === 1 ? ' (1 newer duplicate left as it is)' : ` (${n} newer duplicates left as they are)`;
+    const where = webUrl === null ? `id ${result.id}` : `${webUrl}${result.id}`;
+    process.stdout.write(`Note ${result.action}: ${where}${duplicates}\n`);
+    if (result.action === 'created' && result.username !== null && result.username !== author.username) {
+      process.stdout.write(`Note: the note was written by ${result.username}, not ${author.username}. Set PRCHECK_GITLAB_AUTHOR to ${result.username} to keep one sticky note.\n`);
+    }
+  } catch (error) {
+    if (error instanceof GitLabError && error.status === 403 && !error.rateLimited && (error.method === 'POST' || error.method === 'PUT')) {
+      process.stdout.write('Skipped: the token cannot create merge request notes (status 403), job log only\n');
+      return;
+    }
+    if (error instanceof GitLabError) return fail(error.message);
+    throw error;
+  }
+}
+
 async function main(args: string[]): Promise<void> {
   const [first, extra] = args;
 
@@ -532,6 +618,7 @@ async function main(args: string[]): Promise<void> {
   if (first === 'check') return runCheckCommand(args.slice(1));
   if (first === 'rank') return runRankCommand(args.slice(1));
   if (first === 'comment') return runCommentCommand(args.slice(1));
+  if (first === 'gitlab-note') return runGitLabNoteCommand(args.slice(1));
 
   if (first === undefined || first === '--help' || first === '-h') {
     if (extra !== undefined) return usageError(extra);

@@ -1,0 +1,283 @@
+# qa-core-prcheck as a GitLab CI/CD component: check, then rank, then one sticky merge request note.
+# Inputs reach the scripts only as job variables. The script blocks are ci/gitlab-resolve.sh and
+# ci/prcheck.sh, inlined because a published component ships this file and not the ci/ directory.
+# Component syntax: https://docs.gitlab.com/ci/components/
+# A job token can GET notes and cannot create them: https://docs.gitlab.com/ci/jobs/ci_job_token/
+# GIT_DEPTH 0 fetches the complete history so the merge base is present. Newly created projects
+# default to a depth of 20: https://docs.gitlab.com/ci/runners/configure_runners/#shallow-cloning
+spec:
+  description: Picks the Playwright tests a merge request can affect, runs only those and posts one sticky summary note.
+  inputs:
+    job_name:
+      default: qa-core-prcheck
+      description: The job name.
+    stage:
+      default: test
+      description: The stage to run in.
+    image:
+      default: node:22-bookworm
+      description: Container image. It needs Node 22.6 or later and the ability to install Chromium.
+    base_ref:
+      default: ""
+      description: Git ref to compare against. Empty means origin/ plus CI_MERGE_REQUEST_TARGET_BRANCH_NAME.
+    root:
+      default: "."
+      description: Repository root, relative to the project directory.
+    summary_file:
+      default: prcheck-summary.md
+      description: Where check writes the Markdown summary.
+    timeout_minutes:
+      default: "30"
+      description: Kill timeout for Playwright, a whole number of minutes from 1 to 30.
+    note:
+      default: "true"
+      description: true to post or update the sticky merge request note when PRCHECK_GITLAB_TOKEN is set. Fork merge requests are skipped by the command.
+    fail_on_test_failure:
+      default: "false"
+      description: true to fail the job when a picked test fails. Off by default, because the check is advisory.
+    llm:
+      default: "false"
+      description: true to allow one optional LLM ranking call after Playwright exits. Off by default. The API key is the CI/CD variable PRCHECK_LLM_API_KEY and is ignored unless this is true.
+    package_spec:
+      default: "@sprintsynergy/qa-core-prcheck@0.3.0"
+      description: npm package to install. Empty builds this repo when its package name is @sprintsynergy/qa-core-prcheck. 0.3.0 is not on npm until that release is published.
+---
+"$[[ inputs.job_name ]]":
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  variables:
+    GIT_DEPTH: "0"
+    BASE_REF: $[[ inputs.base_ref ]]
+    TARGET_BRANCH: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    ROOT: $[[ inputs.root ]]
+    SUMMARY_FILE: $[[ inputs.summary_file ]]
+    TIMEOUT_MINUTES: $[[ inputs.timeout_minutes ]]
+    NOTE: $[[ inputs.note ]]
+    FAIL_ON_TEST_FAILURE: $[[ inputs.fail_on_test_failure ]]
+    LLM_ENABLED: $[[ inputs.llm ]]
+    PACKAGE_SPEC: $[[ inputs.package_spec ]]
+    PRCHECK_PUBLISH: gitlab
+  script:
+    - |
+        #!/usr/bin/env bash
+        # Resolves the CLI for the GitLab component and writes its path to prcheck-cli.path.
+        # Inputs are environment variables. This file is inlined into templates/qa-core-prcheck.yml
+        # because a published component ships the YAML only, not this directory.
+        # https://docs.gitlab.com/ci/components/
+
+        set -uo pipefail
+
+        say() { printf '%s\n' "$1"; }
+
+        root="${ROOT:-.}"
+        spec="${PACKAGE_SPEC:-}"
+
+        if [ -n "${PRCHECK_CLI:-}" ]; then
+          printf '%s\n' "$PRCHECK_CLI" > prcheck-cli.path
+          exit 0
+        fi
+
+        install_browsers() {
+          if [ "${INSTALL_BROWSERS:-true}" = "false" ]; then
+            return 0
+          fi
+          if [ -f "$root/node_modules/@playwright/test/package.json" ]; then
+            npx --prefix "$root" playwright install --with-deps chromium
+          fi
+        }
+
+        if [ -z "$spec" ]; then
+          name="$(node -e 'try { const n = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).name; process.stdout.write(typeof n === "string" ? n : ""); } catch { process.stdout.write(""); }' "$root/package.json")"
+          if [ "$name" != "@sprintsynergy/qa-core-prcheck" ]; then
+            say "qa-core-prcheck: package_spec is empty and ${root} is not this package. Set package_spec to @sprintsynergy/qa-core-prcheck@<version>."
+            exit 1
+          fi
+          npm ci --prefix "$root"
+          npm run build --prefix "$root"
+          if [ ! -f "$root/dist/cli.js" ]; then
+            say "qa-core-prcheck: the local build did not write dist/cli.js."
+            exit 1
+          fi
+          printf '%s\n' "$root/dist/cli.js" > prcheck-cli.path
+          install_browsers
+          exit 0
+        fi
+
+        case "$spec" in
+          *[$'\n\r']*)
+            say "qa-core-prcheck: package_spec contains a line break."
+            exit 1
+            ;;
+        esac
+
+        if [ -f "$root/package-lock.json" ]; then
+          npm ci --prefix "$root"
+        elif [ -f "$root/package.json" ]; then
+          npm install --prefix "$root"
+        fi
+
+        dest="$(mktemp -d)"
+        npm install --prefix "$dest" --no-save --ignore-scripts "$spec"
+        cli="$dest/node_modules/@sprintsynergy/qa-core-prcheck/dist/cli.js"
+        if [ ! -f "$cli" ]; then
+          say "qa-core-prcheck: ${spec} did not install dist/cli.js."
+          exit 1
+        fi
+        printf '%s\n' "$cli" > prcheck-cli.path
+        install_browsers
+        exit 0
+    - |
+        #!/usr/bin/env bash
+        # Check, rank, print the summary, and optionally post the GitLab note.
+        # The GitLab component inlines this file. The Jenkins shared step runs it.
+        # Every input is an environment variable, used quoted. A branch name cannot break out of a quoted word.
+        # CI_JOB_TOKEN is unset before Node starts: a job token can read notes and cannot create them, and the
+        # tests under check must not see it. https://docs.gitlab.com/ci/jobs/ci_job_token/
+
+        set -uo pipefail
+
+        # The GitLab job writes this file in an earlier script item. A new shell does not keep its exports.
+        if [ -z "${PRCHECK_CLI:-}" ] && [ -f prcheck-cli.path ]; then
+          PRCHECK_CLI="$(cat prcheck-cli.path)"
+          export PRCHECK_CLI
+        fi
+
+        cli() {
+          if [ -n "${PRCHECK_CLI:-}" ]; then
+            node "$PRCHECK_CLI" "$@"
+          else
+            qa-core-prcheck "$@"
+          fi
+        }
+
+        base="${BASE_REF:-}"
+        if [ -z "$base" ] && [ -n "${TARGET_BRANCH:-}" ]; then
+          base="origin/${TARGET_BRANCH}"
+        fi
+        root="${ROOT:-.}"
+        summary="${SUMMARY_FILE:-prcheck-summary.md}"
+        timeout="${TIMEOUT_MINUTES:-30}"
+        publish="${PRCHECK_PUBLISH:-none}"
+        note="${NOTE:-true}"
+        fail_on="${FAIL_ON_TEST_FAILURE:-false}"
+        llm="${LLM_ENABLED:-false}"
+
+        gitlab_token="${PRCHECK_GITLAB_TOKEN:-}"
+        llm_key="${PRCHECK_LLM_API_KEY:-}"
+        unset PRCHECK_GITLAB_TOKEN PRCHECK_LLM_API_KEY CI_JOB_TOKEN GITLAB_TOKEN GITHUB_TOKEN NODE_AUTH_TOKEN
+
+        say() { printf '%s\n' "$1"; }
+
+        check_code=0
+        rank_code=0
+        note_code=0
+        ran_rank=0
+        ran_note=0
+        verdict=error
+
+        json="$(mktemp)"
+        rankjson="$(mktemp)"
+        trap 'rm -f "$json" "$rankjson"' EXIT
+
+        write_status() {
+          printf 'verdict=%s\nexit-code=%s\n' "$verdict" "$check_code" > prcheck-status.txt
+        }
+
+        if [ -z "$base" ]; then
+          say "qa-core-prcheck: no base ref. Set BASE_REF, or set TARGET_BRANCH so the ref is origin/ plus that branch."
+          check_code=2
+          write_status
+          exit 1
+        fi
+        case "$base" in
+          *[$'\n\r']*)
+            say "qa-core-prcheck: the base ref contains a line break."
+            check_code=2
+            write_status
+            exit 1
+            ;;
+        esac
+        case "$timeout" in
+          30|[12][0-9]|[1-9]) ;;
+          *)
+            say "qa-core-prcheck: timeout-minutes must be a whole number from 1 to 30."
+            check_code=2
+            write_status
+            exit 1
+            ;;
+        esac
+
+        cli check --base "$base" --root "$root" --summary-file "$summary" --timeout-minutes "$timeout" --skip-llm --json > "$json" || check_code=$?
+        verdict="$(node -e 'try { process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).summary.verdict); } catch { process.stdout.write("error"); }' "$json")"
+
+        if [ "$llm" != "true" ]; then
+          llm_key=""
+        elif [ "${#llm_key}" -gt 4096 ]; then
+          say "qa-core-prcheck: LLM ranking is off: the API key is not a single token, so it was not used."
+          llm_key=""
+        else
+          case "$llm_key" in
+            *[$'\n\r''%']*)
+              say "qa-core-prcheck: LLM ranking is off: the API key is not a single token, so it was not used."
+              llm_key=""
+              ;;
+          esac
+        fi
+
+        if [ -n "$llm_key" ]; then
+          PRCHECK_LLM_API_KEY="$llm_key" cli rank --base "$base" --root "$root" --summary-file "$summary" --json > "$rankjson" || rank_code=$?
+        else
+          cli rank --base "$base" --root "$root" --summary-file "$summary" --json > "$rankjson" || rank_code=$?
+        fi
+        ran_rank=1
+        unset PRCHECK_LLM_API_KEY || true
+
+        if [ -f "$summary" ] && grep -q '^::' "$summary"; then
+          say "qa-core-prcheck: the summary contains a workflow command line and was not printed."
+        elif [ -f "$summary" ]; then
+          cat "$summary"
+        fi
+
+        if [ "$publish" = "gitlab" ] && [ "$note" = "true" ]; then
+          ran_note=1
+          if [ -z "$gitlab_token" ]; then
+            say "Skipped: PRCHECK_GITLAB_TOKEN is not set. A CI job token can read merge request notes and cannot create them, so the summary stays in the job log."
+          else
+            PRCHECK_GITLAB_TOKEN="$gitlab_token" cli gitlab-note --summary-file "$summary" || note_code=$?
+            unset PRCHECK_GITLAB_TOKEN || true
+          fi
+        fi
+
+        write_status
+
+        if [ "$check_code" = "2" ] || { [ "$ran_rank" = "1" ] && [ "$rank_code" != "0" ]; } || { [ "$ran_note" = "1" ] && [ "$note_code" != "0" ]; }; then
+          rank_show=$rank_code
+          note_show=$note_code
+          if [ "$ran_rank" != "1" ]; then rank_show="skipped"; fi
+          if [ "$ran_note" != "1" ]; then note_show="skipped"; fi
+          say "qa-core-prcheck: a tool error stopped the check, the rank step or the note (check exit ${check_code}, rank exit ${rank_show}, note exit ${note_show}). See the log above."
+          exit 1
+        fi
+        if [ "$check_code" = "1" ]; then
+          if [ "$fail_on" = "true" ]; then
+            say "qa-core-prcheck: a picked test failed."
+            exit 1
+          fi
+          say "qa-core-prcheck: a picked test failed. The check is advisory, so this job passes."
+          exit 0
+        fi
+        if [ "$check_code" != "0" ]; then
+          say "qa-core-prcheck: check gave no known exit code (${check_code})."
+          exit 1
+        fi
+        exit 0
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - prcheck-summary.md
+      - prcheck-selection.json
+      - prcheck-results.json
+      - prcheck-status.txt

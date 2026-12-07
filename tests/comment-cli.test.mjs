@@ -65,6 +65,7 @@ Commands:
   check           Pick, run and summarize: writes the Markdown summary for the PR
   rank            Apply optional LLM ranking to a summary that check already wrote
   comment         Post or update the sticky PR comment from a summary file
+  gitlab-note     Post or update the sticky GitLab merge request note
 
 Options:
   -v, --version   Print the version
