@@ -1,11 +1,13 @@
 {
   "name": "@sprintsynergy/qa-core-prcheck",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "CI PR check agent: reads a pull request diff, picks the related Playwright tests, runs them and posts a pass or fail summary.",
   "keywords": [
     "playwright",
     "pull-request",
     "github-actions",
+    "gitlab-ci",
+    "jenkins",
     "test-impact-analysis",
     "test-selection",
     "ci",
@@ -29,12 +31,16 @@
   "contributors": [
     {
       "name": "Muhammad Usman",
-      "url": "https://linkedin.com/in/sdet-muhammadusman"
+      "url": "https://linkedin.com/in/sardar-usman"
     }
   ],
   "type": "module",
-  "engines": { "node": ">=22.6" },
-  "bin": { "qa-core-prcheck": "dist/cli.js" },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "bin": {
+    "qa-core-prcheck": "dist/cli.js"
+  },
   "files": [
     "dist/",
     "README.md",
