@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Run the Playwright tests a pull request can affect, and only those.</strong><br/>
   <strong>Diff • Select • Run • Check • Comment</strong><br/>
-  <sub>A CLI, a GitHub Action and a GitLab CI component that read a PR diff, pick the affected specs with a written reason for each, run them, suggest missing tests and post one sticky pass or fail summary.</sub>
+  <sub>A CLI, a GitHub Action, a GitLab CI component and a Jenkins pipeline that read a PR diff, pick the affected specs with a written reason for each, run them, suggest missing tests and publish one pass or fail summary.</sub>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 </p>
 ---
 
-A CI agent for GitHub Actions and GitLab CI that reads a pull request or merge request diff, picks the Playwright tests the change can affect, runs only those, suggests missing tests and posts one pass or fail summary before merge.
+A CI agent for GitHub Actions, GitLab CI and Jenkins that reads a pull request or merge request diff, picks the Playwright tests the change can affect, runs only those, suggests missing tests and publishes one pass or fail summary before merge.
 
 <table>
 <tr>
@@ -116,6 +116,7 @@ The command is `qa-core-prcheck` (no scope). Every `node dist/cli.js` example be
 - **Sticky PR comment:** `comment` posts or updates one comment per pull request, and skips fork pull requests itself. See [Comment Command](#comment-command).
 - **GitHub Action:** a composite action that runs check, rank, comment and the exit code mapping, with advisory mode on by default. See [GitHub Action](#github-action).
 - **GitLab CI:** a CI/CD component that runs the same check, rank and exit code mapping, and posts one sticky merge request note when `PRCHECK_GITLAB_TOKEN` is set. See [GitLab CI](#gitlab-ci).
+- **Jenkins:** a shared library step and a `Jenkinsfile` that run the same check and rank, print the summary to the console, set the build description and archive the summary. See [Jenkins](#jenkins).
 - **Optional LLM ranking:** Anthropic, OpenAI or Gemini, off by default and advisory. See [LLM Ranking (Optional)](#llm-ranking-optional).
 - **Guards:** config size and count limits, a Playwright kill timeout capped at 30 minutes, and no API key in the Playwright step unless the workflow sets `llm: true`.
 
@@ -135,7 +136,7 @@ The command is `qa-core-prcheck` (no scope). Every `node dist/cli.js` example be
   gitlab-note  post or update the sticky GitLab merge request note
 ```
 
-Each step is its own command, so you can stop after `select` to only see what would run.
+Each step is its own command, so you can stop after `select` to only see what would run. Jenkins runs `check` and `rank` and prints that summary. It does not post a pull request comment.
 
 ---
 
@@ -1462,6 +1463,32 @@ Optional LLM ranking stays off unless `llm` is `true` and `PRCHECK_LLM_API_KEY` 
 
 Publishing the component to the CI/CD Catalog needs a GitLab release of this project. That is not done here.
 
+## Jenkins
+
+Jenkins runs the same `check` and `rank` as the action and prints the summary to the console log. It also archives `prcheck-summary.md`, `prcheck-selection.json`, `prcheck-results.json` and `prcheck-status.txt`. The shared step sets the build description to one line, `qa-core-prcheck: <verdict>`. Jenkins is not given a GitHub or GitLab token here, so it does not post a comment or a note. A live Jenkins controller was not used for this change.
+
+`jenkins/Jenkinsfile` is a Pipeline for this repository. It builds the CLI and runs `ci/prcheck.sh`. On a multibranch pull request, `CHANGE_TARGET` is the target branch and the script compares against `origin/` plus that name. When `CHANGE_TARGET` is unset, the file uses `main`.
+
+```groovy
+// Another repository, after this repo is configured as a Global Pipeline Library named qa-core-prcheck.
+@Library('qa-core-prcheck@v0.3.0') _
+pipeline {
+  agent any
+  stages {
+    stage('qa-core-prcheck') {
+      steps {
+        sh 'npm ci'
+        qaCorePrcheck(cli: "${env.WORKSPACE}/node_modules/@sprintsynergy/qa-core-prcheck/dist/cli.js")
+      }
+    }
+  }
+}
+```
+
+`v0.3.0` is the library version to pin after the release tag exists. Until then, load the library from the commit of this branch. The step's arguments are `baseRef`, `targetBranch` (default `CHANGE_TARGET`), `root`, `summaryFile`, `timeoutMinutes`, `failOnTestFailure` and `llm`. They are passed as environment variables. The shell command is the fixed string `bash .qa-core-prcheck.sh`. `llm` defaults to false. A key already in the job as `PRCHECK_LLM_API_KEY` is unset before `check` and used for `rank` only when `llm` is true. The pull request config still cannot turn ranking on by itself.
+
+The script in the library is `resources/qa-core-prcheck.sh`, byte for byte the same file as `ci/prcheck.sh`. `PRCHECK_PUBLISH` is `none`, so the GitLab note command is not run.
+
 ## Configuration
 
 `qa-core-prcheck.config.json` at the repository root is optional. Its keys are `playwrightDir`, `areas`, `fullSuiteOn`, `ignore` and `llm`; the defaults, limits and error messages are in [Config File](#config-file) under Select Command. LLM settings and environment variables are in [LLM Config](#llm-config). Action inputs are in [Action Inputs](#action-inputs).
@@ -1471,6 +1498,7 @@ Publishing the component to the CI/CD Catalog needs a GitLab release of this pro
 - **CLI:** supported on Linux, Windows and macOS. CI runs the CLI tests, the rule eval and a packed-package smoke test on `ubuntu-latest`, `windows-latest` and `macos-latest`.
 - **GitHub Action:** Linux only, because its steps are bash. This repo runs it on `ubuntu-24.04`, because Playwright 1.60.0 cannot install Chromium on the current `ubuntu-latest` image.
 - **GitLab CI:** the component's scripts are bash, in a `node:22-bookworm` image by default. `GIT_DEPTH` is `0` so the merge base is present. The note needs `PRCHECK_GITLAB_TOKEN`. A live GitLab pipeline was not run for this change.
+- **Jenkins:** `jenkins/Jenkinsfile` and the shared step `qaCorePrcheck` run `ci/prcheck.sh`. The summary is the console log, one description line and the archived files. A Jenkins controller was not run for this change.
 - **git:** needed for `diff`, `select`, `run` and `check` with `--base`. Use `fetch-depth: 0` in Actions, or `GIT_DEPTH: "0"` in GitLab; see [Shallow Clones](#shallow-clones).
 - **Browsers:** Chromium for Playwright is only needed to run tests, directly or through `run` or `check`.
 
@@ -1520,6 +1548,8 @@ npx playwright test -c demo/saucedemo/playwright.config.ts --grep @cart
 | [docs/release-acceptance.md](docs/release-acceptance.md) | release acceptance checks |
 | [action.yml](action.yml) | the composite action and its inputs |
 | [templates/qa-core-prcheck.yml](templates/qa-core-prcheck.yml) | the GitLab CI component |
+| [jenkins/Jenkinsfile](jenkins/Jenkinsfile) | a Jenkins Pipeline for this repo |
+| [vars/qaCorePrcheck.groovy](vars/qaCorePrcheck.groovy) | the Jenkins shared library step |
 | [CHANGELOG.md](CHANGELOG.md) | release notes |
 
 ## Roadmap
@@ -1541,6 +1571,7 @@ npx playwright test -c demo/saucedemo/playwright.config.ts --grep @cart
 - v0.2.0: released 2026-11-09, npm and GitHub Release (done)
 - v0.2.1: docs-only patch, so the README on the npm page says the release is published (done)
 - GitLab CI component and `gitlab-note`: same check and rank as the action, one sticky merge request note when `PRCHECK_GITLAB_TOKEN` is set (0.3.0)
+- Jenkins shared step and `Jenkinsfile`: same check and rank, summary on the console, the build description and archived files (0.3.0)
 
 ## Contributing
 
