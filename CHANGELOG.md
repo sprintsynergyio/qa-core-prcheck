@@ -9,7 +9,7 @@ Not tagged and not published. `package.json` is 0.3.0. The owner tags `v0.3.0` a
 - README split: the front page is the short `README.md`. The command and CI reference is `docs/reference.md`. The npm package ships that file.
 - Install and action examples name `@0.3.0` and `@v0.3.0`. Those installs work only after the owner publishes and tags. Until then, `@0.2.1` and `@v0.2.1` are the published release.
 - Optional LLM ranking is unchanged: off unless a workflow sets `llm` true, and it does not change what runs, the verdict or the exit code.
-- No screenshot was added. The front page still has the TODO for a real pull request comment.
+- Front page image: a capture of the sticky comment on pull request 6, comment 7477514499, from Actions run 47789129633. The footer in that image says 0.2.1 because that commit's package version was 0.2.1.
 - `package.json` keywords add `gitlab-ci` and `jenkins`. The contributor URL is `https://linkedin.com/in/sardar-usman`.
 
 ## 0.2.1 (2026-11-09)

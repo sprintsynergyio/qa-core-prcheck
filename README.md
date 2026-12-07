@@ -52,7 +52,9 @@ Advisory by default. Playwright always runs with `--forbid-only`. Optional LLM r
 </tr>
 </table>
 
-<!-- A screenshot of the sticky PR comment from a real pull request in this repo would help here. Capture a real run; do not use a generated image. -->
+Sticky comment on [pull request 6](https://github.com/sprintsynergyio/qa-core-prcheck/pull/6#issuecomment-7477514499), posted by `github-actions[bot]` from the pull request workflow (Actions run 47789129633). The image is a capture of that page. The footer says 0.2.1 because that commit's package version was 0.2.1.
+
+![Sticky pull request comment from pull request 6](docs/pr-comment.png)
 
 ---
 

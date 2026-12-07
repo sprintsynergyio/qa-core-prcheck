@@ -47,7 +47,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "docs/release-acceptance.md",
-    "docs/reference.md"
+    "docs/reference.md",
+    "docs/pr-comment.png"
   ],
   "publishConfig": {
     "access": "public"
