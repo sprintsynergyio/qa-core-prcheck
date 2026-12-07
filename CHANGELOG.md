@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+Not tagged and not published. `package.json` is 0.3.0. The owner tags `v0.3.0` and publishes to npm after review. This entry does not say that has happened.
+
+- GitLab CI component `templates/qa-core-prcheck.yml` and `gitlab-note`. The component runs check, rank and the advisory exit mapping. A sticky merge request note is posted only when `PRCHECK_GITLAB_TOKEN` is set. A CI job token can read notes and cannot create them.
+- Jenkins: `jenkins/Jenkinsfile` and the shared step `qaCorePrcheck`. The summary is printed to the console, the build description is `qa-core-prcheck: <verdict>`, and the summary files are archived. No GitHub or GitLab token is set by that pipeline.
+- README split: the front page is the short `README.md`. The command and CI reference is `docs/reference.md`. The npm package ships that file.
+- Install and action examples name `@0.3.0` and `@v0.3.0`. Those installs work only after the owner publishes and tags. Until then, `@0.2.1` and `@v0.2.1` are the published release.
+- Optional LLM ranking is unchanged: off unless a workflow sets `llm` true, and it does not change what runs, the verdict or the exit code.
+- Front page image: a capture of the sticky comment on pull request 6, comment 7477514499, from Actions run 47789129633. The footer in that image says 0.2.1 because that commit's package version was 0.2.1.
+- `package.json` keywords add `gitlab-ci` and `jenkins`. The contributor URL is `https://linkedin.com/in/sardar-usman`.
+
 ## 0.2.1 (2026-11-09)
 
 Docs and package metadata only. No code changes: the CLI, the action, the config rules and the exit codes are the same as 0.2.0.

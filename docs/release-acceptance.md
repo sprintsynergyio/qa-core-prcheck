@@ -41,6 +41,20 @@ Visual checks, and which of them block a merge:
 - [x] The published action tag runs from a workflow, builds its own CLI, and keeps one sticky comment across pushes. See Published action evidence.
 - 0.2.1 release steps, done by the owner: merge, tag `v0.2.1` at the merge commit, publish to npm, and create the GitHub Release. A workflow that sets `llm: true` with a real key pins `sprintsynergyio/qa-core-prcheck@v0.2.1`.
 
+## 0.3.0
+
+This release is the GitLab CI component, the Jenkins pipeline, and the README split. It is not a claim that the tag or the npm package exists.
+
+Checked locally before the release pull request, on Linux, with Node from `.nvmrc`:
+
+- [x] `npm test` (typecheck, unit tests). Two live cases stay skipped unless `PRCHECK_LIVE=1`.
+- [x] `npm run eval` (pass or fail per case, not a model score).
+- [x] `npm pack`, then a clean install of that tarball, then `qa-core-prcheck --version` prints `0.3.0`. Recorded in the release pull request after the command is run.
+- [ ] Owner, after merge: tag `v0.3.0` at the merge commit, publish `@sprintsynergy/qa-core-prcheck@0.3.0` to npm, and create the GitHub Release. Do not do this from the pull request.
+- [x] Screenshot of the sticky comment on pull request 6, comment 7477514499, from Actions run 47789129633. It is a capture of that GitHub page, saved as `docs/pr-comment.png`. The footer in the image says 0.2.1 because that commit's package version was 0.2.1.
+- [ ] Optional: a live GitLab pipeline and a live Jenkins controller. Neither was available here. The component and the Jenkinsfile are covered by unit tests that run their shell scripts.
+- [ ] GitHub topics are not changed by this repo's files. Remove `ai-safety` and `ai-security`. They are not described by the README.
+
 ## Published action evidence
 
 Checked on 2026-11-09 on draft pull request #3 (E2E proof, not merged), with a workflow that uses `sprintsynergyio/qa-core-prcheck@v0.2.0`, not `uses: ./`, on `ubuntu-24.04`, by reading the API and the job logs:

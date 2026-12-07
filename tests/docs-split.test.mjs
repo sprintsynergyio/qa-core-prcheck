@@ -14,11 +14,13 @@ const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
 const reference = fs.readFileSync(path.join(repoRoot, 'docs', 'reference.md'), 'utf8');
 const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
 
-test('the README is a short front page with the quick start, one example and the screenshot TODO', () => {
+test('the README is a short front page with the quick start, one example and the real comment image', () => {
   assert.ok(readme.split('\n').length < 100);
   assert.ok(readme.includes('## Quick Start'));
   assert.ok(readme.includes('npx qa-core-prcheck check --base origin/main'));
-  assert.ok(readme.includes('<!-- A screenshot of the sticky PR comment from a real pull request in this repo would help here. Capture a real run; do not use a generated image. -->'));
+  assert.ok(readme.includes('docs/pr-comment.png'));
+  assert.ok(readme.includes('issuecomment-7477514499'));
+  assert.equal(readme.includes('do not use a generated image'), false);
   assert.ok(readme.includes('](docs/reference.md)'));
   assert.equal(readme.includes('sprintsynergyhq'), false);
   assert.equal(readme.includes('sdet-muhammadusman'), false);
