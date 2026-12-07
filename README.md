@@ -3,7 +3,7 @@
 <p align="center">
   <strong>Run the Playwright tests a pull request can affect, and only those.</strong><br/>
   <strong>Diff • Select • Run • Check • Comment</strong><br/>
-  <sub>A CLI and GitHub Action that reads a PR diff, picks the affected specs with a written reason for each, runs them, suggests missing tests and posts one sticky pass or fail summary.</sub>
+  <sub>A CLI, a GitHub Action and a GitLab CI component that read a PR diff, pick the affected specs with a written reason for each, run them, suggest missing tests and post one sticky pass or fail summary.</sub>
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <a href="https://www.npmjs.com/package/@sprintsynergy/qa-core-prcheck"><img src="https://img.shields.io/npm/dm/%40sprintsynergy%2Fqa-core-prcheck.svg" alt="npm downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22.6-339933?logo=node.js&logoColor=white" alt="Node 22.6 or newer" />
-  <a href="https://x.com/sprintsynergyhq"><img src="https://img.shields.io/badge/X-@sprintsynergyhq-000000" alt="Follow on X" /></a>
+  <a href="https://x.com/sprintsynergyio"><img src="https://img.shields.io/badge/X-@sprintsynergyio-000000" alt="Follow on X" /></a>
 </p>
 
 <p align="center">
@@ -20,11 +20,11 @@
 </p>
 
 <p align="center">
-  Daily notes on Playwright testing and AI-written test suites: <a href="https://x.com/sprintsynergyhq">@sprintsynergyhq</a>
+  Daily notes on Playwright testing and AI-written test suites: <a href="https://x.com/sprintsynergyio">@sprintsynergyio</a>
 </p>
 ---
 
-A CI agent for GitHub Actions that reads a pull request diff, picks the Playwright tests the change can affect, runs only those, suggests missing tests and posts one pass or fail summary before merge.
+A CI agent for GitHub Actions and GitLab CI that reads a pull request or merge request diff, picks the Playwright tests the change can affect, runs only those, suggests missing tests and posts one pass or fail summary before merge.
 
 <table>
 <tr>
@@ -80,6 +80,7 @@ Version 0.2.1 is the current release: npm package `@sprintsynergy/qa-core-prchec
 - git, needed for the `diff`, `select`, `run` and `check` commands with `--base`
 - Chromium for Playwright, only needed to run the demo suite, directly or through `run` or `check`
 - A GitHub token with `pull-requests: write`, only for the `comment` command; GitHub Actions provides it
+- A GitLab personal or project access token in `PRCHECK_GITLAB_TOKEN`, only for `gitlab-note`. A CI job token can read merge request notes and cannot create them, so the summary stays in the job log when the variable is unset
 - The `qa-core-prcheck` command is the supported surface on Linux, Windows, and macOS. The GitHub Action is Linux-only: its steps are bash, and this repo runs it on `ubuntu-24.04` because Playwright 1.60.0 cannot install Chromium on the current `ubuntu-latest` image. Windows and macOS CI runs the CLI, the rule eval, and a packed-package smoke test. It does not install a browser.
 
 ## Install
@@ -114,6 +115,7 @@ The command is `qa-core-prcheck` (no scope). Every `node dist/cli.js` example be
 - **One summary:** `check` picks, runs and writes the Markdown summary, including suggested missing tests. See [Check Command](#check-command).
 - **Sticky PR comment:** `comment` posts or updates one comment per pull request, and skips fork pull requests itself. See [Comment Command](#comment-command).
 - **GitHub Action:** a composite action that runs check, rank, comment and the exit code mapping, with advisory mode on by default. See [GitHub Action](#github-action).
+- **GitLab CI:** a CI/CD component that runs the same check, rank and exit code mapping, and posts one sticky merge request note when `PRCHECK_GITLAB_TOKEN` is set. See [GitLab CI](#gitlab-ci).
 - **Optional LLM ranking:** Anthropic, OpenAI or Gemini, off by default and advisory. See [LLM Ranking (Optional)](#llm-ranking-optional).
 - **Guards:** config size and count limits, a Playwright kill timeout capped at 30 minutes, and no API key in the Playwright step unless the workflow sets `llm: true`.
 
@@ -129,7 +131,8 @@ The command is `qa-core-prcheck` (no scope). Every `node dist/cli.js` example be
   run       Playwright on the picked specs only, always with --forbid-only
   check     one Markdown summary: verdict, per-spec table, suggested missing tests
   rank      optional and advisory: LLM ordering, after Playwright has exited
-  comment   post or update the sticky PR comment
+  comment   post or update the sticky GitHub PR comment
+  gitlab-note  post or update the sticky GitLab merge request note
 ```
 
 Each step is its own command, so you can stop after `select` to only see what would run.
@@ -1387,6 +1390,78 @@ Not confirmed and not live checked: the `<app-slug>[bot]` login and `Bot` type o
 
 ---
 
+## GitLab CI
+
+`templates/qa-core-prcheck.yml` is a GitLab CI/CD component ([components](https://docs.gitlab.com/ci/components/)). It runs the same `check`, `rank` and exit-code mapping as the GitHub Action. When `PRCHECK_GITLAB_TOKEN` is set it posts or updates one sticky merge request note with `gitlab-note`. This is not in the published 0.2.1 npm package. The component's default `package_spec` is `@sprintsynergy/qa-core-prcheck@0.3.0`, which npm can install only after that release is published.
+
+```yaml
+include:
+  - component: $CI_SERVER_FQDN/sprintsynergyio/qa-core-prcheck/qa-core-prcheck@0.3.0
+    inputs:
+      note: "true"
+```
+
+Set a masked CI/CD variable `PRCHECK_GITLAB_TOKEN` to a personal or project access token that can create merge request notes. The notes API examples send it as `PRIVATE-TOKEN`. Do not put the token in an input. A CI job token is not accepted for the write: the job token page lists only `GET` on the merge request notes endpoints ([CI/CD job token](https://docs.gitlab.com/ci/jobs/ci_job_token/)). With no token the job still runs the tests and prints the summary in the job log.
+
+The component sets `GIT_DEPTH` to `0`. Newly created projects have a default git depth of 20, which is too shallow for the merge base ([shallow cloning](https://docs.gitlab.com/ci/runners/configure_runners/#shallow-cloning)). The job runs only for `CI_PIPELINE_SOURCE == "merge_request_event"`. A fork, where `CI_MERGE_REQUEST_SOURCE_PROJECT_ID` is not `CI_MERGE_REQUEST_PROJECT_ID`, is skipped by `gitlab-note` and keeps the job log only.
+
+This repository's `.gitlab-ci.yml` includes the component with `package_spec` empty, so the job builds the CLI here. GitHub does not read that file.
+
+### gitlab-note
+
+```bash
+npm run build
+node dist/cli.js gitlab-note --summary-file prcheck-summary.md
+node dist/cli.js gitlab-note --summary-file prcheck-summary.md --dry-run
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--summary-file <path>` | The summary written by `check`. Required |
+| `--dry-run` | Read the notes and say what would happen, without posting or editing one |
+
+| Variable | Use |
+| --- | --- |
+| `PRCHECK_GITLAB_TOKEN` | The access token. It is sent only as `PRIVATE-TOKEN` to `CI_API_V4_URL`, and never printed |
+| `CI_API_V4_URL` | The API root, default `https://gitlab.com/api/v4`. It must use https; plain http is allowed only for 127.0.0.1, ::1 and localhost, for tests |
+| `CI_PIPELINE_SOURCE` | Only `merge_request_event` posts a note |
+| `CI_MERGE_REQUEST_IID` | The merge request IID |
+| `CI_MERGE_REQUEST_PROJECT_ID` | The target project id. The note is created on this project |
+| `CI_MERGE_REQUEST_SOURCE_PROJECT_ID` | When this is set and is not the target project, the merge request is a fork and the command skips |
+| `CI_MERGE_REQUEST_PROJECT_URL` | Used only to print the note link. The token is not sent there. The variable's documented example is an `http://` URL |
+| `PRCHECK_GITLAB_AUTHOR` | The username whose note is updated. Empty calls `GET /user` and uses that username |
+
+The sticky note is the oldest note by that username whose body starts with `<!-- qa-core-prcheck:summary -->`, ignoring system notes and internal notes. GitLab normalizes a note body before saving it: quick actions are removed, and so are carriage returns and trailing whitespace ([notes](https://docs.gitlab.com/api/notes/)). The marker is the first line, so a removed trailing newline still matches. Whether the marker stays in the stored body on a real GitLab project has not been checked here.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | The note was created or updated, or the run was skipped (not a merge request pipeline, a fork, or a 403 on creating or updating the note) |
+| 2 | Usage error, a missing variable, a file that cannot be read, an author that `GET /user` does not confirm, or any other GitLab API error |
+
+The command never exits 1. A note body is limited to 1,000,000 characters by the notes API. This tool still refuses a summary over 60000 UTF-8 bytes before it sends anything.
+
+### Component inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `job_name` | `qa-core-prcheck` | The job name |
+| `stage` | `test` | The stage |
+| `image` | `node:22-bookworm` | Image with Node 22.6 or later. Chromium is installed in the job when `@playwright/test` is present |
+| `base_ref` | empty | Git ref to compare against. Empty means `origin/` plus `CI_MERGE_REQUEST_TARGET_BRANCH_NAME` |
+| `root` | `.` | Repository root |
+| `summary_file` | `prcheck-summary.md` | Where `check` writes the summary |
+| `timeout_minutes` | `30` | Kill timeout for Playwright, a whole number from 1 to 30 |
+| `note` | `true` | `true` to post the note when `PRCHECK_GITLAB_TOKEN` is set |
+| `fail_on_test_failure` | `false` | `true` to fail the job when a picked test fails |
+| `llm` | `false` | `true` to allow one ranking call after Playwright exits. The key is the CI/CD variable `PRCHECK_LLM_API_KEY`, and it is unset for the `check` process |
+| `package_spec` | `@sprintsynergy/qa-core-prcheck@0.3.0` | npm package to install. Empty builds this repo when its package name is `@sprintsynergy/qa-core-prcheck` |
+
+The job is advisory in the same way as the action: a failed test passes the job unless `fail_on_test_failure` is `true`, and a tool error fails it. The summary is printed in the job log. Job artifacts are kept for 7 days, a chosen value: `prcheck-summary.md`, `prcheck-selection.json`, `prcheck-results.json` and `prcheck-status.txt`.
+
+Optional LLM ranking stays off unless `llm` is `true` and `PRCHECK_LLM_API_KEY` is set. It does not change what runs, the verdict or the exit code. This component does not set `llm` and does not define a secret.
+
+Publishing the component to the CI/CD Catalog needs a GitLab release of this project. That is not done here.
+
 ## Configuration
 
 `qa-core-prcheck.config.json` at the repository root is optional. Its keys are `playwrightDir`, `areas`, `fullSuiteOn`, `ignore` and `llm`; the defaults, limits and error messages are in [Config File](#config-file) under Select Command. LLM settings and environment variables are in [LLM Config](#llm-config). Action inputs are in [Action Inputs](#action-inputs).
@@ -1395,7 +1470,8 @@ Not confirmed and not live checked: the `<app-slug>[bot]` login and `Bot` type o
 
 - **CLI:** supported on Linux, Windows and macOS. CI runs the CLI tests, the rule eval and a packed-package smoke test on `ubuntu-latest`, `windows-latest` and `macos-latest`.
 - **GitHub Action:** Linux only, because its steps are bash. This repo runs it on `ubuntu-24.04`, because Playwright 1.60.0 cannot install Chromium on the current `ubuntu-latest` image.
-- **git:** needed for `diff`, `select`, `run` and `check` with `--base`. Use `fetch-depth: 0` in Actions; see [Shallow Clones](#shallow-clones).
+- **GitLab CI:** the component's scripts are bash, in a `node:22-bookworm` image by default. `GIT_DEPTH` is `0` so the merge base is present. The note needs `PRCHECK_GITLAB_TOKEN`. A live GitLab pipeline was not run for this change.
+- **git:** needed for `diff`, `select`, `run` and `check` with `--base`. Use `fetch-depth: 0` in Actions, or `GIT_DEPTH: "0"` in GitLab; see [Shallow Clones](#shallow-clones).
 - **Browsers:** Chromium for Playwright is only needed to run tests, directly or through `run` or `check`.
 
 ---
@@ -1443,6 +1519,7 @@ npx playwright test -c demo/saucedemo/playwright.config.ts --grep @cart
 |---|---|
 | [docs/release-acceptance.md](docs/release-acceptance.md) | release acceptance checks |
 | [action.yml](action.yml) | the composite action and its inputs |
+| [templates/qa-core-prcheck.yml](templates/qa-core-prcheck.yml) | the GitLab CI component |
 | [CHANGELOG.md](CHANGELOG.md) | release notes |
 
 ## Roadmap
@@ -1463,6 +1540,7 @@ npx playwright test -c demo/saucedemo/playwright.config.ts --grep @cart
 - PR 10: eval fixtures and docs (released in v0.2.0 as `npm run eval`; the unit fixtures under `tests/fixtures/` stay the regression suite)
 - v0.2.0: released 2026-11-09, npm and GitHub Release (done)
 - v0.2.1: docs-only patch, so the README on the npm page says the release is published (done)
+- GitLab CI component and `gitlab-note`: same check and rank as the action, one sticky merge request note when `PRCHECK_GITLAB_TOKEN` is set (0.3.0)
 
 ## Contributing
 
@@ -1477,5 +1555,5 @@ MIT. See [LICENSE](LICENSE).
 <p align="center">
   <strong>Built by <a href="https://sprintsynergy.com">SprintSynergy</a></strong><br/>
   <sub>SprintSynergy is an AI-based QA automation company: AI testing agents plus our QA team.</sub><br/>
-  <sub>Maintained by <a href="https://linkedin.com/in/sdet-muhammadusman">Muhammad Usman</a>.</sub>
+  <sub>Maintained by <a href="https://linkedin.com/in/sardar-usman">Muhammad Usman</a>.</sub>
 </p>

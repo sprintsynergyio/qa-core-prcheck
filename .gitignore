@@ -8,3 +8,5 @@ blob-report/
 *.tgz
 prcheck-*.json
 prcheck-summary.md
+prcheck-status.txt
+prcheck-cli.path

@@ -1,0 +1,7 @@
+# This repository on GitLab. GitHub does not read this file.
+# package_spec is empty, so the job builds the CLI in this repo. The note is posted only when
+# PRCHECK_GITLAB_TOKEN is set (a masked CI/CD variable). A CI job token cannot create notes.
+include:
+  - local: templates/qa-core-prcheck.yml
+    inputs:
+      package_spec: ""
