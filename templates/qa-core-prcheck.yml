@@ -40,7 +40,7 @@ spec:
       description: true to allow one optional LLM ranking call after Playwright exits. Off by default. The API key is the CI/CD variable PRCHECK_LLM_API_KEY and is ignored unless this is true.
     package_spec:
       default: "@sprintsynergy/qa-core-prcheck@0.3.0"
-      description: npm package to install. Empty builds this repo when its package name is @sprintsynergy/qa-core-prcheck. 0.3.0 is not on npm until that release is published.
+      description: npm package to install. Empty builds this repo when its package name is @sprintsynergy/qa-core-prcheck.
 ---
 "$[[ inputs.job_name ]]":
   stage: $[[ inputs.stage ]]
