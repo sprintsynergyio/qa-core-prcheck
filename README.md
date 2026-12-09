@@ -69,7 +69,7 @@ npx qa-core-prcheck select --base origin/main    # which specs the branch can af
 npx qa-core-prcheck check --base origin/main     # pick, run and summarize
 ```
 
-Set `playwrightDir` to the folder with your `playwright.config.ts`. On pull requests, use the action: see [Use From Another Repository](docs/reference.md#use-from-another-repository). The full install notes are in [Install](docs/reference.md#install). `@0.3.0` is the version in this repo. It is not on npm until the owner publishes it. Until then, `@0.2.1` is the published release.
+Set `playwrightDir` to the folder with your `playwright.config.ts`. On pull requests, use the action: see [Use From Another Repository](docs/reference.md#use-from-another-repository). The full install notes are in [Install](docs/reference.md#install). `@0.3.0` is the published release.
 
 
 Commands, the GitHub Action, GitLab CI, Jenkins, configuration and the release history are in [docs/reference.md](docs/reference.md). Release acceptance checks are in [docs/release-acceptance.md](docs/release-acceptance.md).

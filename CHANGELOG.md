@@ -1,13 +1,19 @@
 # Changelog
 
-## 0.3.0
+## Unreleased
 
-Not tagged and not published. `package.json` is 0.3.0. The owner tags `v0.3.0` and publishes to npm after review. This entry does not say that has happened.
+Docs only. No code changes.
+
+- The README, `docs/reference.md`, `docs/release-acceptance.md`, the GitLab component input description and this changelog said 0.3.0 was not tagged and not published. They now say it is tagged `v0.3.0` and published on npm as `@sprintsynergy/qa-core-prcheck@0.3.0`.
+
+## 0.3.0 (2026-12-07)
+
+Tagged `v0.3.0` and published on npm as `@sprintsynergy/qa-core-prcheck@0.3.0`.
 
 - GitLab CI component `templates/qa-core-prcheck.yml` and `gitlab-note`. The component runs check, rank and the advisory exit mapping. A sticky merge request note is posted only when `PRCHECK_GITLAB_TOKEN` is set. A CI job token can read notes and cannot create them.
 - Jenkins: `jenkins/Jenkinsfile` and the shared step `qaCorePrcheck`. The summary is printed to the console, the build description is `qa-core-prcheck: <verdict>`, and the summary files are archived. No GitHub or GitLab token is set by that pipeline.
 - README split: the front page is the short `README.md`. The command and CI reference is `docs/reference.md`. The npm package ships that file.
-- Install and action examples name `@0.3.0` and `@v0.3.0`. Those installs work only after the owner publishes and tags. Until then, `@0.2.1` and `@v0.2.1` are the published release.
+- Install and action examples pin the current release: `@0.3.0` and `@v0.3.0`.
 - Optional LLM ranking is unchanged: off unless a workflow sets `llm` true, and it does not change what runs, the verdict or the exit code.
 - Front page image: a capture of the sticky comment on pull request 6, comment 7477514499, from Actions run 47789129633. The footer in that image says 0.2.1 because that commit's package version was 0.2.1.
 - `package.json` keywords add `gitlab-ci` and `jenkins`. The contributor URL is `https://linkedin.com/in/sardar-usman`.

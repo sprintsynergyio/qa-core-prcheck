@@ -43,17 +43,17 @@ Visual checks, and which of them block a merge:
 
 ## 0.3.0
 
-This release is the GitLab CI component, the Jenkins pipeline, and the README split. It is not a claim that the tag or the npm package exists.
+This release is the GitLab CI component, the Jenkins pipeline, and the README split. It was released on 2026-12-07: tag `v0.3.0` at merge commit `fbcadb3`, npm `@sprintsynergy/qa-core-prcheck@0.3.0`, and a GitHub Release.
 
 Checked locally before the release pull request, on Linux, with Node from `.nvmrc`:
 
 - [x] `npm test` (typecheck, unit tests). Two live cases stay skipped unless `PRCHECK_LIVE=1`.
 - [x] `npm run eval` (pass or fail per case, not a model score).
 - [x] `npm pack`, then a clean install of that tarball, then `qa-core-prcheck --version` prints `0.3.0`. Recorded in the release pull request after the command is run.
-- [ ] Owner, after merge: tag `v0.3.0` at the merge commit, publish `@sprintsynergy/qa-core-prcheck@0.3.0` to npm, and create the GitHub Release. Do not do this from the pull request.
+- [x] Owner, after merge: tag `v0.3.0` at the merge commit, publish `@sprintsynergy/qa-core-prcheck@0.3.0` to npm, and create the GitHub Release. Done on 2026-12-07.
 - [x] Screenshot of the sticky comment on pull request 6, comment 7477514499, from Actions run 47789129633. It is a capture of that GitHub page, saved as `docs/pr-comment.png`. The footer in the image says 0.2.1 because that commit's package version was 0.2.1.
 - [ ] Optional: a live GitLab pipeline and a live Jenkins controller. Neither was available here. The component and the Jenkinsfile are covered by unit tests that run their shell scripts.
-- [ ] GitHub topics are not changed by this repo's files. Remove `ai-safety` and `ai-security`. They are not described by the README.
+- [x] GitHub topics are not changed by this repo's files. Remove `ai-safety` and `ai-security`. They are not described by the README. Done: neither topic is on the repo on 2026-12-09.
 
 ## Published action evidence
 

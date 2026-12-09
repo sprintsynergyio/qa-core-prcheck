@@ -1,6 +1,6 @@
 ## Status
 
-Version 0.3.0 is the version in this repo. It is not tagged and not on npm yet. The owner tags `v0.3.0` and publishes after review. The published release until then is 0.2.1: npm package `@sprintsynergy/qa-core-prcheck`, git tag `v0.2.1` ([releases](https://github.com/sprintsynergyio/qa-core-prcheck/releases)), a docs-only patch of 0.2.0 from 2026-11-09. See [CHANGELOG.md](../CHANGELOG.md). The CLI lists the files a change touches, picks the Playwright specs the change can affect with a written reason for each pick, runs only those specs with a typed pass or fail result and exit code, suggests missing tests, and writes one Markdown summary. The GitHub Action runs this on every pull request of this repo and keeps the summary in one sticky PR comment. Optional LLM ranking (Anthropic, OpenAI or Gemini) is off by default and advisory: the rules still decide what runs, the verdict and the exit code. In the action, ranking is a later step that runs only after Playwright has exited, and only when the workflow sets `llm: true`. See LLM Ranking (Optional) and [docs/release-acceptance.md](release-acceptance.md).
+Version 0.3.0 is the published release: npm package `@sprintsynergy/qa-core-prcheck`, git tag `v0.3.0` ([releases](https://github.com/sprintsynergyio/qa-core-prcheck/releases)), released on 2026-12-07. See [CHANGELOG.md](../CHANGELOG.md). The CLI lists the files a change touches, picks the Playwright specs the change can affect with a written reason for each pick, runs only those specs with a typed pass or fail result and exit code, suggests missing tests, and writes one Markdown summary. The GitHub Action runs this on every pull request of this repo and keeps the summary in one sticky PR comment. Optional LLM ranking (Anthropic, OpenAI or Gemini) is off by default and advisory: the rules still decide what runs, the verdict and the exit code. In the action, ranking is a later step that runs only after Playwright has exited, and only when the workflow sets `llm: true`. See LLM Ranking (Optional) and [docs/release-acceptance.md](release-acceptance.md).
 
 ## Requirements
 
@@ -21,7 +21,7 @@ npm install --save-dev @sprintsynergy/qa-core-prcheck@0.3.0
 npx qa-core-prcheck --version
 ```
 
-`@0.3.0` is not on npm until the owner publishes it. Until then, `npm install --save-dev @sprintsynergy/qa-core-prcheck@0.2.1` is the published package.
+`@0.3.0` is the published package.
 
 Then add `qa-core-prcheck.config.json` at the repository root and set `playwrightDir` to the folder that holds your `playwright.config.ts`, relative to the root. Use `.` when it is at the root:
 
@@ -969,7 +969,7 @@ The action ranks in its own step, after Playwright has exited. Call caps stay th
     llm-api-key: ${{ secrets.PRCHECK_LLM_API_KEY }}
 ```
 
-`v0.3.0` does not exist until the owner tags it. Until then, a workflow that opts in pins `sprintsynergyio/qa-core-prcheck@v0.2.1`. That tag does not include `gitlab-note`.
+`v0.3.0` is the current release tag. The older tag `v0.2.1` does not include `gitlab-note`.
 
 - "With the exception of GITHUB_TOKEN, secrets are not passed to the runner when a workflow is triggered from a forked repository", and "Secrets are not available to workflows triggered by Dependabot events" (same secrets page). An unset secret gives an empty string, so those runs take the off path.
 - `check` still removes `PRCHECK_LLM_API_KEY` from both Playwright runs. That removal does not hide a key that is already in the check process: pull request test code runs as the same user and can read the parent environment, for example `/proc/$PPID/environ` on Linux. The action therefore does not put the key in the check step at all. `rank` runs after that process has exited and does not start Playwright. A local `check` without `--skip-llm` still ranks in the same process when the key is set; that is the desktop path, not the action path. Pull requests from forks get no secrets. The removal from the Playwright env stays, as defense in depth.
@@ -1326,7 +1326,7 @@ Not confirmed and not live checked: the `<app-slug>[bot]` login and `Bot` type o
 
 ## GitLab CI
 
-`templates/qa-core-prcheck.yml` is a GitLab CI/CD component ([components](https://docs.gitlab.com/ci/components/)). It runs the same `check`, `rank` and exit-code mapping as the GitHub Action. When `PRCHECK_GITLAB_TOKEN` is set it posts or updates one sticky merge request note with `gitlab-note`. The component's default `package_spec` is `@sprintsynergy/qa-core-prcheck@0.3.0`. npm can install that only after the owner publishes 0.3.0. Until then, `@0.2.1` is the published package and it does not include `gitlab-note`.
+`templates/qa-core-prcheck.yml` is a GitLab CI/CD component ([components](https://docs.gitlab.com/ci/components/)). It runs the same `check`, `rank` and exit-code mapping as the GitHub Action. When `PRCHECK_GITLAB_TOKEN` is set it posts or updates one sticky merge request note with `gitlab-note`. The component's default `package_spec` is `@sprintsynergy/qa-core-prcheck@0.3.0`. 0.3.0 is published on npm. The older `@0.2.1` does not include `gitlab-note`.
 
 ```yaml
 include:
@@ -1418,7 +1418,7 @@ pipeline {
 }
 ```
 
-`v0.3.0` is the library version to pin after the release tag exists. Until then, load the library from the commit of this branch. The step's arguments are `baseRef`, `targetBranch` (default `CHANGE_TARGET`), `root`, `summaryFile`, `timeoutMinutes`, `failOnTestFailure` and `llm`. They are passed as environment variables. The shell command is the fixed string `bash .qa-core-prcheck.sh`. `llm` defaults to false. A key already in the job as `PRCHECK_LLM_API_KEY` is unset before `check` and used for `rank` only when `llm` is true. The pull request config still cannot turn ranking on by itself.
+`v0.3.0` is the library version to pin. It is the current release tag. The step's arguments are `baseRef`, `targetBranch` (default `CHANGE_TARGET`), `root`, `summaryFile`, `timeoutMinutes`, `failOnTestFailure` and `llm`. They are passed as environment variables. The shell command is the fixed string `bash .qa-core-prcheck.sh`. `llm` defaults to false. A key already in the job as `PRCHECK_LLM_API_KEY` is unset before `check` and used for `rank` only when `llm` is true. The pull request config still cannot turn ranking on by itself.
 
 The script in the library is `resources/qa-core-prcheck.sh`, byte for byte the same file as `ci/prcheck.sh`. `PRCHECK_PUBLISH` is `none`, so the GitLab note command is not run.
 
@@ -1505,7 +1505,7 @@ npx playwright test -c demo/saucedemo/playwright.config.ts --grep @cart
 - v0.2.1: docs-only patch, so the README on the npm page says the release is published (done)
 - GitLab CI component and `gitlab-note`: same check and rank as the action, one sticky merge request note when `PRCHECK_GITLAB_TOKEN` is set (0.3.0)
 - Jenkins shared step and `Jenkinsfile`: same check and rank, summary on the console, the build description and archived files (0.3.0)
-- v0.3.0: version bumped in the repo. Not tagged and not published. The owner does that after review
+- v0.3.0: released 2026-12-07, npm and GitHub Release (done)
 
 ## Contributing
 
